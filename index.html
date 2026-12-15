@@ -34,7 +34,7 @@
       border-radius: 6px;
       font-size: 13px;
       outline: none;
-      min-width: 185px;
+      min-width: 190px;
     }
     .search-panel button {
       padding: 6px 12px;
@@ -55,7 +55,7 @@
       border-radius: 8px;
       line-height: 1.5;
       color: #1e293b;
-      max-width: 260px;
+      max-width: 265px;
     }
     .info-box h4 {
       margin: 0 0 6px;
@@ -108,16 +108,17 @@
       z-index: 1000;
       background: #1e3a8a;
       color: #fff;
-      padding: 8px 16px;
+      padding: 10px 18px;
       border-radius: 999px;
       font-size: 13px;
       box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+      text-align: center;
     }
   </style>
 </head>
 <body>
 
-  <div id="status-banner">Memuat poligon batas kecamatan Cianjur...</div>
+  <div id="status-banner">Mengambil batas 32 kecamatan Cianjur dari OpenStreetMap...</div>
 
   <div class="search-panel">
     <select id="select-kecamatan">
@@ -128,16 +129,17 @@
 
   <div id="map"></div>
 
-  <!-- Leaflet JS -->
+  <!-- Leaflet JS & Library Konversi OSM ke GeoJSON -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/osmtogeojson@3.0.0-beta.5/osmtogeojson.js"></script>
 
   <script>
-    // 1. Inisialisasi Peta dengan Basemap OpenStreetMap (Gratis Tanpa API Key)
+    // 1. Inisialisasi Peta Kabupaten Cianjur
     const map = L.map('map').setView([-7.0200, 107.1400], 10);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Data: BPS Kab. Cianjur'
+      attribution: '&copy; OpenStreetMap | Data: BPS Kab. Cianjur'
     }).addTo(map);
 
     // 2. Data Kepadatan Penduduk 32 Kecamatan Kabupaten Cianjur (jiwa/km²)
@@ -172,7 +174,8 @@
       "CIDAUN":         { kepadatan: 245,  penduduk: 72400,  luas: 295.51, kategori: "Sangat Rendah" },
       "AGRABINTA":      { kepadatan: 220,  penduduk: 42300,  luas: 192.27, kategori: "Sangat Rendah" },
       "CIKADU":         { kepadatan: 210,  penduduk: 39600,  luas: 188.57, kategori: "Sangat Rendah" },
-      "NARINGGUL":      { kepadatan: 175,  penduduk: 49200,  luas: 281.14, kategori: "Sangat Rendah" }
+      "NARINGGUL":      { kepadatan: 175,  penduduk: 49200,  luas: 281.14, kategori: "Sangat Rendah" },
+      "CIKALONGKULON":  { kepadatan: 740,  penduduk: 108500, luas: 146.62, kategori: "Rendah" }
     };
 
     let geojsonLayer;
@@ -187,19 +190,9 @@
         .trim();
     }
 
-    // Pemetaan khusus untuk nama kecamatan yang kadang berbeda spasi di GeoJSON
-    const ALIAS_NAMA = {
-      "WARUNGKONDANG": "WARUNGKONDANG",
-      "BOJONGPICUNG": "BOJONGPICUNG",
-      "CAMPAKAMULYA": "CAMPAKAMULYA",
-      "SINDANGBARANG": "SINDANGBARANG",
-      "KARANGTENGAH": "KARANGTENGAH"
-    };
-
     function getNamaKecamatan(props) {
-      const kandidat = props.district || props.WADMKC || props.NAME_3 || props.nm_kecamatan || props.KECAMATAN || props.name || "";
-      const norm = normalisasiNama(kandidat);
-      return ALIAS_NAMA[norm] || norm;
+      const kandidat = props.name || props.district || props.WADMKC || props.NAME_3 || props.nm_kecamatan || "";
+      return normalisasiNama(kandidat);
     }
 
     function getColor(d) {
@@ -219,7 +212,7 @@
 
       return {
         fillColor: getColor(density),
-        weight: 1.8,
+        weight: 2,
         opacity: 1,
         color: '#1e293b',
         fillOpacity: 0.72
@@ -238,7 +231,7 @@
       if (!props) {
         this._div.innerHTML = `
           <h4>Kabupaten Cianjur</h4>
-          <p style="font-size:13px;">Arahkan kursor atau klik kecamatan untuk melihat batas wilayah & kepadatan penduduk.</p>
+          <p style="font-size:13px;">Arahkan kursor atau pilih kecamatan untuk melihat batas wilayah & kepadatan penduduk.</p>
         `;
         return;
       }
@@ -335,54 +328,74 @@
       }
     }
 
-    // 3. Multi-Sumber GeoJSON Batas Kecamatan Kabupaten Cianjur (Kode BPS/Kemendagri: 3203 / 32.03)
-    const sumberGeoJSON = [
-      // Sumber 1: Repo GeoJSON Kecamatan Indonesia (32.03 = Kab. Cianjur)
-      'https://raw.githubusercontent.com/superpikar/indonesia-geojson/master/indonesia-provinsi-kabupaten-kecamatan/32-jawa-barat/3203-cianjur.geojson',
-      // Sumber 2: Repo GeoJSON Wilayah Indonesia (Kode 3203)
-      'https://raw.githubusercontent.com/yusufsyaifudin/wilayah-indonesia/master/data/geojson/kecamatan/3203.geojson',
-      // Sumber 3: Repo GeoJSON Indonesia 38 Provinsi
-      'https://raw.githubusercontent.com/ardian28/GeoJson-Indonesia-38-Provinsi/main/Kabupaten/32.03_Cianjur.json',
-      // Sumber 4: GeoJSON Jawa Barat penuh (nanti difilter khusus Cianjur)
-      'https://raw.githubusercontent.com/ans-4175/peta-indonesia-geojson/master/jawa-barat-kecamatan.geojson'
-    ];
-
+    // 3. Ambil Poligon Batas Kecamatan Resmi Kabupaten Cianjur langsung dari OpenStreetMap Overpass API
     async function muatBatasKecamatan() {
       const banner = document.getElementById('status-banner');
 
-      for (const url of sumberGeoJSON) {
+      // Pertama cek apakah user mengunggah file lokal cianjur.geojson
+      try {
+        const localRes = await fetch('./cianjur.geojson');
+        if (localRes.ok) {
+          const localGeo = await localRes.json();
+          tampilkanLayer(localGeo, banner);
+          return;
+        }
+      } catch (e) {}
+
+      // Jika tidak ada file lokal, ambil langsung batas kecamatan (admin_level=6) di dalam Kabupaten Cianjur
+      const overpassQuery = `
+        [out:json][timeout:30];
+        area["name"="Cianjur"]["admin_level"="5"]->.kab;
+        (
+          relation(area.kab)["boundary"="administrative"]["admin_level"="6"];
+        );
+        out body;
+        >;
+        out skel qt;
+      `;
+
+      const endpoints = [
+        'https://overpass-api.de/api/interpreter',
+        'https://overpass.kumi.systems/api/interpreter'
+      ];
+
+      for (const endpoint of endpoints) {
         try {
-          const res = await fetch(url);
-          if (!res.ok) continue;
-          let data = await res.json();
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            body: 'data=' + encodeURIComponent(overpassQuery)
+          });
 
-          // Jika file berisi seluruh Jawa Barat, filter hanya Kabupaten Cianjur (kode 3203 / nama CIANJUR)
-          if (data.features && data.features.length > 50) {
-            data.features = data.features.filter(f => {
-              const p = f.properties || {};
-              const kab = String(p.regency || p.WADMKK || p.NAME_2 || p.kabupaten || p.kode_kab || "").toUpperCase();
-              const kode = String(p.id || p.kode || p.KDPKAB || "");
-              return kab.includes("CIANJUR") || kode.startsWith("3203") || kode.startsWith("32.03");
-            });
-          }
+          if (!response.ok) continue;
+          const osmData = await response.json();
+          const geojsonData = osmtogeojson(osmData);
 
-          if (data.features && data.features.length > 0) {
-            geojsonLayer = L.geoJSON(data, {
-              style: styleFeature,
-              onEachFeature: onEachFeature
-            }).addTo(map);
+          // Saring hanya poligon (Polygon / MultiPolygon) agar titik node tidak ikut tergambar
+          geojsonData.features = geojsonData.features.filter(f =>
+            f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon')
+          );
 
-            map.fitBounds(geojsonLayer.getBounds());
-            banner.style.display = 'none';
+          if (geojsonData.features.length > 0) {
+            tampilkanLayer(geojsonData, banner);
             return;
           }
         } catch (err) {
-          console.warn('Gagal dari:', url, err);
+          console.warn('Server Overpass sibuk, mencoba mirror berikutnya...', err);
         }
       }
 
       banner.style.background = '#b91c1c';
-      banner.innerHTML = 'Poligon GeoJSON eksternal tidak dapat diakses. Unggah file <b>cianjur.geojson</b> ke repositori Anda.';
+      banner.innerHTML = 'Server OpenStreetMap sedang sibuk. Silakan muat ulang (refresh) halaman.';
+    }
+
+    function tampilkanLayer(geojsonData, banner) {
+      geojsonLayer = L.geoJSON(geojsonData, {
+        style: styleFeature,
+        onEachFeature: onEachFeature
+      }).addTo(map);
+
+      map.fitBounds(geojsonLayer.getBounds());
+      banner.style.display = 'none';
     }
 
     muatBatasKecamatan();
